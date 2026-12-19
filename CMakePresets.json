@@ -10,6 +10,10 @@
       "name": "base",
       "hidden": true,
       "generator": "Ninja",
+      "architecture": {
+        "value": "x64",
+        "strategy": "external"
+      },
       "binaryDir": "${sourceDir}/build/${presetName}"
     },
     {
@@ -42,15 +46,6 @@
         "CATENA_ENABLE_TSAN": "OFF"
       }
     }
-    //{
-    //  "name": "tsan",
-    //  "inherits": "base",
-    //  "cacheVariables": {
-    //    "CMAKE_BUILD_TYPE": "Debug",
-    //    "CATENA_BUILD_TESTS": "ON",
-    //    "CATENA_ENABLE_TSAN": "ON"
-    //  }
-    //}
   ],
   "buildPresets": [
     {
@@ -64,11 +59,7 @@
     {
       "name": "asan",
       "configurePreset": "asan"
-    },
-    //{
-    //  "name": "tsan",
-    //  "configurePreset": "tsan"
-    //}
+    }
   ],
   "testPresets": [
     {
