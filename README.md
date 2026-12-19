@@ -93,5 +93,17 @@ benchmarks/        Networking, consensus, and end-to-end benchmarks
 docs/              Additional documentation
 ```
 
+## Cryptography
+
+| Algorithm / Standard | Purpose |
+|---|---|
+| OS CSPRNG | Generates cryptographically secure random entropy used to initialize wallet generation and private keys. |
+| BIP-39 | Converts random entropy into a human-readable mnemonic phrase (12–24 words) for wallet backup and recovery. |
+| PBKDF2-HMAC-SHA512 | Derives a deterministic 512-bit seed from the BIP-39 mnemonic and optional passphrase using 2048 iterations. |
+| BIP-32 | Derives a hierarchical tree of private and public keys from a master seed, allowing multiple accounts and addresses to share one backup. |
+| Ed25519 | Generates public keys from private keys and provides digital signature generation and verification for transaction authentication. |
+
+## For agents
+
 See `AGENTS.md` for coding standards, architecture boundaries, and performance
 and concurrency guidelines.
