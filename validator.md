@@ -867,22 +867,22 @@ Implement in dependency order. Each phase should leave the repository buildable 
 
 ### Phase 0 — Repository and build foundation
 
-- [ ] Inspect existing repository structure and root `AGENTS.md`.
-- [ ] Confirm CMake targets and compiler/toolchain conventions.
-- [ ] Establish the WSL Linux build and test workflow.
-- [ ] Identify existing common types for transactions, hashes, batches, statuses, and identifiers.
-- [ ] Define or reuse the simple `.hpp` configuration structure.
-- [ ] Add baseline unit-test and integration-test targets if missing.
+- [x] Inspect existing repository structure and root `AGENTS.md`.
+- [x] Confirm CMake targets and compiler/toolchain conventions.
+- [x] Establish the WSL Linux build and test workflow.
+- [x] Identify existing common types for transactions, hashes, batches, statuses, and identifiers.
+- [x] Define or reuse the simple `.hpp` configuration structure.
+- [x] Add baseline unit-test and integration-test targets if missing.
 
 **Exit criteria:** A clean Linux build and test baseline exists; agents know the existing types and conventions and do not create duplicate abstractions.
 
 ### Phase 1 — Core data types and SPSC communication
 
-- [ ] Define or reuse transaction, batch, batch descriptor, hash, and completion-event types.
-- [ ] Implement or verify the preallocated SPSC ring buffer.
-- [ ] Define explicit buffer ownership and lifetime rules.
-- [ ] Add queue tests for wraparound, full/empty behavior, and producer-consumer correctness.
-- [ ] Define queue capacities in configuration.
+- [x] Define or reuse transaction, batch, batch descriptor, hash, and completion-event types.
+- [x] Implement or verify the preallocated SPSC ring buffer.
+- [x] Define explicit buffer ownership and lifetime rules.
+- [x] Add queue tests for wraparound, full/empty behavior, and producer-consumer correctness.
+- [x] Define queue capacities in configuration.
 
 **Exit criteria:** Queue and descriptor behavior is tested; ownership transitions are documented.
 
