@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debug
+            build_type: Debug
+            build_benchmarks: OFF
+            asan: OFF
+            ubsan: OFF
+            tsan: OFF
+            lto: OFF
+          - name: Release
+            build_type: Release
+            build_benchmarks: ON
+            asan: OFF
+            ubsan: OFF
+            tsan: OFF
+            lto: ON
+          - name: Release + ASan + UBSan
+            build_type: Release
+            build_benchmarks: OFF
+            asan: ON
+            ubsan: ON
+            tsan: OFF
+            lto: OFF
+          - name: Release + TSan
+            build_type: Release
+            build_benchmarks: OFF
+            asan: OFF
+            ubsan: OFF
+            tsan: ON
+            lto: OFF
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build \
+            pkg-config \
+            librocksdb-dev \
+            liburing-dev \
+            libssl-dev
+
+      - name: Configure
+        run: |
+          cmake -S . -B build/ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DCATENA_BUILD_TESTS=ON \
+            -DCATENA_BUILD_BENCHMARKS=${{ matrix.build_benchmarks }} \
+            -DCATENA_ENABLE_WARNINGS=ON \
+            -DCATENA_ENABLE_ASAN=${{ matrix.asan }} \
+            -DCATENA_ENABLE_UBSAN=${{ matrix.ubsan }} \
+            -DCATENA_ENABLE_TSAN=${{ matrix.tsan }} \
+            -DCATENA_ENABLE_LTO=${{ matrix.lto }}
+
+      - name: Build
+        run: |
+          if [ "${{ matrix.tsan }}" = "ON" ]; then
+            # GCC 13 TSan cannot handle the default 32-bit mmap ASLR entropy on newer kernels.
+            setarch "$(uname -m)" -R cmake --build build/ci --parallel "$(nproc)"
+          else
+            cmake --build build/ci --parallel "$(nproc)"
+          fi
+
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          if [ "${{ matrix.tsan }}" = "ON" ]; then
+            setarch "$(uname -m)" -R ctest --test-dir build/ci --output-on-failure
+          else
+            ctest --test-dir build/ci --output-on-failure
+          fi

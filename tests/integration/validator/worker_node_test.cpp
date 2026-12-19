@@ -680,7 +680,8 @@ TEST(WorkerNode, PipelinedClientReceivesAllAcksAcrossPartialSends)
 	config.worker.busy_polling = false;
 	config.worker.max_connections = 8;
 	config.worker.max_batch_transactions = 256;
-	config.worker.max_batch_delay_ms = 5;
+	// Keep the delay timer from splitting batches so the persisted batch count is deterministic.
+	config.worker.max_batch_delay_ms = 60000;
 	config.worker.ingress_queue_capacity = 4096;
 	config.worker.transaction_buffer_pool_capacity = 4096;
 	config.worker.batch_buffer_pool_capacity = 32;
