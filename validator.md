@@ -98,7 +98,7 @@ Execution Layer
 RocksDB
 ```
 
-This is the initial architecture. Some consensus message formats and exact protocol rules remain dependent on the selected Narwhal/Bullshark implementation.
+This is the initial architecture. The implemented consensus message formats, validation rules, quorum conditions, and ordering rules are specified in [`docs/consensus.md`](docs/consensus.md).
 
 ### 2.2 Core distinctions
 
@@ -369,7 +369,7 @@ Construction flow:
 7. Store the header locally.
 8. Disseminate it to other Primaries.
 
-The exact header and certificate structures must follow the selected Narwhal/Bullshark implementation. Do not invent a new message format while claiming protocol compatibility.
+The exact header and certificate structures are defined by the Catena v1 consensus profile in [`docs/consensus.md`](docs/consensus.md). Catena v1 is self-contained and must not be represented as wire-compatible with external Narwhal/Bullshark implementations.
 
 ### 4.4 Header dissemination and DAG management
 
@@ -1007,20 +1007,35 @@ Implement in dependency order. Each phase should leave the repository buildable 
 
 ---
 
-## 11. Open Decisions and Explicit Limitations
+## 11. Resolved Decisions and Explicit Limitations
 
-Agents must not silently decide these items unless a task explicitly asks them to.
+The current implementation resolves the initial protocol-dependent items as follows. These decisions are normative for Catena v1 and are documented in detail in [`docs/consensus.md`](docs/consensus.md).
 
-1. **Exact Narwhal/Bullshark version:** The header, certificate, dependency, quorum, and leader-commit rules must be tied to a specific protocol specification or implementation.
-2. **Availability evidence:** The initial Worker uses a trusted per-batch ACK counter. This is a simplification, not a complete cryptographic availability certificate.
-3. **ACK threshold semantics:** The exact meaning of `dissemination_ack_threshold`—whether it counts remote peers only or includes the local Worker—must be explicitly fixed in configuration/documentation before implementation. Do not assume silently.
-4. **ACK deduplication:** The initial counter must count at most one successful persistence ACK per peer per batch.
-5. **Persistence implementation:** The selected RocksDB write options and filesystem assumptions must actually satisfy the advertised durability boundary.
-6. **Thread ownership for storage:** The initial design assigns batch persistence coordination to Main. If storage is moved to a dedicated thread, update queue topology and ownership rules rather than violating SPSC constraints.
-7. **Primary networking:** The Primary architecture describes its responsibilities, but the exact I/O-thread layout and message transport implementation remain to be specified.
-8. **Execution thread layout:** The execution layer is a logical component; its final thread ownership and queue topology must be defined before concurrent implementation.
-9. **Certificate storage schema:** Persist the actual selected protocol representation; the example fields are not a finalized wire/storage schema.
-10. **Block model:** The exact relationship between Bullshark ordered output and Catena's persisted block format must be defined consistently before block production is implemented.
+1. **Consensus profile:** Catena v1 implements a self-contained Narwhal/Bullshark-inspired profile with protocol version 1. Canonical header, vote, certificate, framing, DAG, quorum, leader-commit, and skip rules are specified in `docs/consensus.md`. It is not wire-compatible with external Narwhal/Bullshark implementations.
+2. **Availability evidence:** Worker availability is a trusted internal dissemination-completion notification. The Worker ACK counter is not a cryptographic availability certificate.
+3. **ACK threshold semantics:** `dissemination_ack_threshold` counts successful remote peer persistence ACKs only; local persistence is tracked separately. A threshold of zero completes dissemination immediately after local persistence. Configuration requires the threshold to be no greater than the configured peer count.
+4. **ACK deduplication:** Propagate counts at most one successful persistence ACK per distinct remote peer per batch and emits at most one dissemination-completion event per batch. Duplicate ACKs are ignored.
+5. **Persistence implementation:** Batch, certificate, and block/state writes use RocksDB `WriteOptions::sync = true` as the durability policy. Actual durability still depends on the filesystem, device, and OS cache-flush behavior.
+6. **Thread ownership for storage:** Worker Main owns batch persistence coordination. Primary owns certificate persistence. Execution owns block/state persistence. Queue topology remains SPSC; storage is not moved to a separate thread in v1.
+7. **Primary networking:** Primary runs on one dedicated thread with optional CPU affinity and non-blocking TCP sockets driven by a single `poll` loop. It does not use dedicated networking threads or `io_uring` in v1. Frames are length-prefixed and bounded.
+8. **Execution thread layout:** Execution runs on one dedicated thread with optional CPU affinity. Primary hands off ordered batches through the `Ordered Batch Output` SPSC ring and receives completion through the `Execution Completion` SPSC ring.
+9. **Certificate storage schema:** Certificates are stored in the `certificates` column family keyed by certificate hash, with value `encodeCertificate(certificate)` (version, encoded header, signer count, signer ids/signatures, certificate hash). The stored representation is sufficient for recovery validation.
+10. **Block model:** Each Bullshark commit that yields at least one fresh batch produces one block height containing the commit's fresh ordered batch references. Empty commits produce no block. Block hash covers version, height, previous hash, timestamp, ordered batch references, and state root; state root covers accounts sorted by public key bytes.
+11. **Missing dependencies and liveness:** Primary buffers validated headers and certificates whose parents are missing and does not implement a dependency-request protocol. Empty headers are allowed and are used to keep rounds advancing when certified batches are outstanding. The active own header is retransmitted every 50 ms while awaiting votes.
+12. **DAG trimming:** Primary trims the DAG to `dag_retention_rounds` behind the minimum of the next decision round and the next own round.
+13. **Recovery:** Primary recovery validates block continuity, validates all persisted certificates, rebuilds the DAG in `(round, author)` order, replays ordering, and verifies persisted blocks match reproduced ordered outputs. Execution recovery validates block hash/linkage and account state root against the latest block.
+
+Remaining protocol and security limitations:
+
+- No TEE attestation, validator admission, reattestation, or runtime malfunction detection is implemented yet.
+- Availability evidence is not cryptographic and Primary does not independently verify Worker ACK counts.
+- Leader rotation is deterministic round-robin `(round / 2) % committee_size`; no reputation or stake weighting is implemented.
+- Multi-validator integration tests are not yet present; end-to-end tests and benchmarks use a single-validator loopback committee.
+- Throughput measurements are single-validator, single-client bursts and are not multi-validator network throughput claims.
+- Synchronous RocksDB writes dominate persistence tail latency; group commit and storage-thread offload are not implemented.
+- Primary has no explicit missing-dependency fetch protocol and no persistent peer authentication beyond the hello validator-id handshake and signed consensus objects.
+- The Accept Thread reserves up to 64 KiB of outbox capacity per client connection to keep in-flight send buffers stable, which bounds memory at roughly 64 MiB for the default 1024-connection limit.
+- Sanitizer and multi-validator stress testing are not part of the default test baseline.
 
 ---
 

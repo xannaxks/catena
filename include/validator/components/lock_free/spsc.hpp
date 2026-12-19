@@ -16,8 +16,10 @@
 #include <atomic>
 #include <cstddef>
 #include <optional>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 /// @brief Preallocated lock-free SPSC ring buffer.
 /// @tparam T Element type. Must be trivially copyable so descriptors transfer
@@ -89,5 +91,76 @@ public:
 		const auto w = write_index.load(std::memory_order_acquire);
 		const auto r = read_index.load(std::memory_order_acquire);
 		return (w - r) == Capacity;
+	}
+};
+
+/// @brief Runtime-sized lock-free SPSC ring buffer.
+///
+/// Storage is allocated once at construction so the hot path performs no
+/// dynamic allocation. Capacity must be a power of two of at least 2.
+template <typename T>
+class BoundedSPSCRing {
+	static_assert(std::is_trivially_copyable_v<T>);
+
+	alignas(64) std::atomic<std::size_t> write_index{ 0 };
+	alignas(64) std::atomic<std::size_t> read_index{ 0 };
+	std::size_t capacity_{};
+	std::size_t mask_{};
+	std::vector<std::optional<T>> buffer_;
+
+public:
+	explicit BoundedSPSCRing(std::size_t capacity)
+		: capacity_(capacity)
+		, mask_(capacity - 1)
+		, buffer_(capacity)
+	{
+		if (capacity < 2 || (capacity & (capacity - 1)) != 0)
+		{
+			throw std::invalid_argument("BoundedSPSCRing capacity must be a power of two >= 2");
+		}
+	}
+
+	BoundedSPSCRing(const BoundedSPSCRing&) = delete;
+	BoundedSPSCRing& operator=(const BoundedSPSCRing&) = delete;
+
+	[[nodiscard]] std::size_t capacity() const noexcept { return capacity_; }
+
+	[[nodiscard]] bool push(T value)
+	{
+		const auto w = write_index.load(std::memory_order_relaxed);
+		const auto r = read_index.load(std::memory_order_acquire);
+		if (w - r == capacity_)
+		{
+			return false;
+		}
+		buffer_[w & mask_].emplace(std::move(value));
+		write_index.store(w + 1, std::memory_order_release);
+		return true;
+	}
+
+	[[nodiscard]] bool pop(T& result)
+	{
+		const auto r = read_index.load(std::memory_order_relaxed);
+		const auto w = write_index.load(std::memory_order_acquire);
+		if (r == w)
+		{
+			return false;
+		}
+		result = std::move(*buffer_[r & mask_]);
+		buffer_[r & mask_].reset();
+		read_index.store(r + 1, std::memory_order_release);
+		return true;
+	}
+
+	[[nodiscard]] bool empty() const noexcept
+	{
+		return read_index.load(std::memory_order_acquire) == write_index.load(std::memory_order_acquire);
+	}
+
+	[[nodiscard]] bool full() const noexcept
+	{
+		const auto w = write_index.load(std::memory_order_acquire);
+		const auto r = read_index.load(std::memory_order_acquire);
+		return (w - r) == capacity_;
 	}
 };

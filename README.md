@@ -82,6 +82,10 @@ Binaries and `compile_commands.json` are placed under `build/<preset-name>/`.
 ASan and TSan cannot be enabled together. UBSan and TSan are not supported
 in the current MSVC configuration.
 
+TSan test runs apply `cmake/tsan.supp` to suppress false-positive race reports
+from the uninstrumented system RocksDB library. Catena code remains
+instrumented and checked.
+
 ## Layout
 
 ```text

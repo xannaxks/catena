@@ -1,0 +1,5 @@
+# RocksDB is linked as an uninstrumented system library. Its internal
+# synchronization uses atomics that TSan cannot observe, so concurrent RocksDB
+# operations from different Catena threads produce false-positive race reports.
+# Catena code remains instrumented and checked.
+race:librocksdb
