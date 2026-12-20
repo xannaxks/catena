@@ -8,7 +8,7 @@ src/client/web/dist/
 node_modules/
 .pnp
 .pnp.js
-
+ssh
 # Build outputs
 build/
 dist/
