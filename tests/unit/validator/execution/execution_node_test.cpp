@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <limits>
 #include <map>
 #include <memory>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -33,9 +35,21 @@ ValidatorConfig makeExecutionConfig()
 	return config;
 }
 
-PublicKey makeAccountKey(std::uint8_t seed)
+std::unordered_map<PublicKey, SigningKey, PublicKeyHash>& testKeyRegistry()
 {
-	return makePublicKey(seed);
+	static std::unordered_map<PublicKey, SigningKey, PublicKeyHash> registry;
+	return registry;
+}
+
+PublicKey makeAccountKey(std::uint8_t seed_byte)
+{
+	std::array<std::uint8_t, 32> seed{};
+	seed.fill(seed_byte);
+	auto key = SigningKey::fromSeed(seed);
+	EXPECT_TRUE(key.has_value());
+	const PublicKey public_key = key->publicKey();
+	testKeyRegistry().emplace(public_key, std::move(*key));
+	return public_key;
 }
 
 void commitGenesis(
@@ -141,6 +155,11 @@ Transaction makeTransaction(
 	transaction.recipient = recipient;
 	transaction.amount = amount;
 	transaction.nonce = nonce;
+	const auto key = testKeyRegistry().find(sender);
+	if (key != testKeyRegistry().end())
+	{
+		EXPECT_TRUE(signTransaction(key->second, transaction).ok());
+	}
 	return transaction;
 }
 

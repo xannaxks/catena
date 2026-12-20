@@ -15,6 +15,18 @@
 
 namespace catena::validator {
 
+/// @brief Final execution outcome of one transaction included in a block.
+struct TransactionOutcome {
+	Hash id{};
+	bool applied{false};
+};
+
+/// @brief Persisted execution outcome of a transaction.
+struct StoredTransactionOutcome {
+	bool applied{false};
+	std::uint64_t block_height{0};
+};
+
 /// @brief Stores finalized account balances and nonces.
 class StateStore {
 public:
@@ -32,9 +44,16 @@ public:
 	[[nodiscard]] Status applyUpdates(std::span<const AccountUpdate> updates);
 
 	/// @brief Atomically commits a finalized block, account updates, and latest-block metadata.
+	///
+	/// Transaction outcomes are recorded once per transaction id; an existing
+	/// outcome is preserved so resubmitted duplicates cannot rewrite history.
 	[[nodiscard]] Status commitBlock(
 		const Block& block,
-		std::span<const AccountUpdate> updates);
+		std::span<const AccountUpdate> updates,
+		std::span<const TransactionOutcome> outcomes = {});
+
+	/// @brief Loads the persisted outcome of a transaction; not_found when unexecuted.
+	[[nodiscard]] Result<StoredTransactionOutcome> getTransactionOutcome(const Hash& id) const;
 
 	/// @brief Loads all persisted accounts.
 	[[nodiscard]] Result<std::vector<std::pair<PublicKey, AccountState>>> loadAllAccounts() const;

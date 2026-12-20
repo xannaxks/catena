@@ -114,7 +114,8 @@ TEST(WorkerFraming, FrameDecoderHandlesPartialAndCoalescedClientFrames)
 
 TEST(WorkerFraming, FrameDecoderRejectsOversizedAndOverflowingFrames)
 {
-	FrameDecoder decoder(kTransactionSerializedSize, 128);
+	const auto frame_size = kTransactionSerializedSize + kClientFrameHeaderSize;
+	FrameDecoder decoder(kTransactionSerializedSize, frame_size + 32U);
 	const auto payload = makeTransactionPayload(3);
 	const auto frame = encodeClientTransactionFrame(payload);
 	auto appended = decoder.append(frame);
@@ -137,11 +138,12 @@ TEST(WorkerFraming, FrameDecoderRejectsOversizedAndOverflowingFrames)
 TEST(WorkerFraming, FrameDecoderRejectsFrameLargerThanMax)
 {
 	FrameDecoder decoder(kTransactionSerializedSize, 1024);
+	const auto oversized = static_cast<std::uint32_t>(kTransactionSerializedSize + 1U);
 	std::array<std::byte, 4> header{};
 	header[0] = std::byte{0};
 	header[1] = std::byte{0};
-	header[2] = std::byte{0};
-	header[3] = std::byte{81};
+	header[2] = static_cast<std::byte>((oversized >> 8U) & 0xFFU);
+	header[3] = static_cast<std::byte>(oversized & 0xFFU);
 	const auto appended = decoder.append(header);
 	ASSERT_TRUE(appended.ok());
 	const auto peeked = decoder.peek();

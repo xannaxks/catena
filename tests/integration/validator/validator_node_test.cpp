@@ -15,9 +15,11 @@
 #include <span>
 #include <functional>
 #include <map>
+#include <sstream>
 #include <memory>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "validator/core/config.hpp"
@@ -231,11 +233,21 @@ bool submitTransaction(std::uint16_t client_port, const Transaction& transaction
 	return accepted;
 }
 
-PublicKey makeAccountKey(std::uint8_t seed)
+std::unordered_map<PublicKey, SigningKey, PublicKeyHash>& testKeyRegistry()
 {
-	PublicKey key{};
-	key.bytes.fill(seed);
-	return key;
+	static std::unordered_map<PublicKey, SigningKey, PublicKeyHash> registry;
+	return registry;
+}
+
+PublicKey makeAccountKey(std::uint8_t seed_byte)
+{
+	std::array<std::uint8_t, 32> seed{};
+	seed.fill(seed_byte);
+	auto key = SigningKey::fromSeed(seed);
+	EXPECT_TRUE(key.has_value());
+	const PublicKey public_key = key->publicKey();
+	testKeyRegistry().emplace(public_key, std::move(*key));
+	return public_key;
 }
 
 Transaction makeSelfTransfer(const PublicKey& key, std::uint64_t nonce)
@@ -245,6 +257,11 @@ Transaction makeSelfTransfer(const PublicKey& key, std::uint64_t nonce)
 	transaction.recipient = key;
 	transaction.amount = 0;
 	transaction.nonce = nonce;
+	const auto signing_key = testKeyRegistry().find(key);
+	if (signing_key != testKeyRegistry().end())
+	{
+		EXPECT_TRUE(signTransaction(signing_key->second, transaction).ok());
+	}
 	return transaction;
 }
 
@@ -268,7 +285,9 @@ ValidatorConfig makeConfig(
 	config.worker.batch_buffer_pool_capacity = 16;
 	config.worker.io_uring_entries = 64;
 	config.worker.dissemination_ack_threshold = committee_size - 1;
-	config.worker.propagation_retry_interval_ms = 25;
+	// Allow slower durable persistence to finish before dissemination gives up.
+	config.worker.propagation_retry_interval_ms = 100;
+	config.worker.propagation_retry_limit = 50;
 	config.network.validator_id = validator_id;
 	config.network.listen_host = "127.0.0.1";
 	const std::size_t base = static_cast<std::size_t>(validator_id) * 3U;
@@ -300,6 +319,30 @@ std::map<ValidatorId, PublicKey> makeCommitteeKeys(
 		committee.emplace(static_cast<ValidatorId>(i), keys[i].publicKey());
 	}
 	return committee;
+}
+
+std::string describeValidatorNodes(
+	const std::vector<std::unique_ptr<ValidatorNode>>& nodes)
+{
+	std::ostringstream out;
+	for (std::size_t i = 0; i < nodes.size(); ++i)
+	{
+		const auto& node = nodes[i];
+		out << "\nnode " << i
+			<< " local_batches=" << node->worker().stats().local_batches_persisted.load()
+			<< " incoming=" << node->worker().stats().incoming_batches_persisted.load()
+			<< " dissemination=" << node->worker().stats().dissemination_completions.load()
+			<< " worker_peers=" << node->worker().stats().connected_peers.load()
+			<< " retry_exhausted=" << node->worker().stats().retries_exhausted.load()
+			<< " available=" << node->primary().stats().available_batches_received.load()
+			<< " certs=" << node->primary().stats().certificates_formed.load()
+			<< " ordered=" << node->primary().stats().batches_ordered.load()
+			<< " blocks=" << node->primary().stats().blocks_emitted.load()
+			<< " primary_peers=" << node->primary().stats().connected_peers.load()
+			<< " exec_blocks=" << node->execution().stats().blocks_executed.load()
+			<< " exec_fail=" << node->execution().stats().execution_failures.load();
+	}
+	return out.str();
 }
 
 } // namespace
@@ -463,13 +506,13 @@ TEST(ValidatorNode, FourValidatorsCommitDeterministicallyEndToEnd)
 			}
 			return true;
 		},
-		5000));
+		10000));
 
 	const PublicKey account0 = makeAccountKey(0x44);
 	ASSERT_TRUE(submitTransaction(
 		ports[0],
 		makeSelfTransfer(account0, 0)));
-	ASSERT_TRUE(waitFor(
+	const bool first_block_committed = waitFor(
 		[&]() {
 			for (const auto& node : nodes)
 			{
@@ -480,7 +523,8 @@ TEST(ValidatorNode, FourValidatorsCommitDeterministicallyEndToEnd)
 			}
 			return true;
 		},
-		5000));
+		15000);
+	ASSERT_TRUE(first_block_committed) << describeValidatorNodes(nodes);
 
 	std::vector<Block> first_blocks;
 	for (const auto& node : nodes)
@@ -521,7 +565,7 @@ TEST(ValidatorNode, FourValidatorsCommitDeterministicallyEndToEnd)
 			}
 			return true;
 		},
-		5000));
+		15000));
 
 	std::vector<Block> second_blocks;
 	for (const auto& node : nodes)

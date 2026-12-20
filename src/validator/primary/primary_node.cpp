@@ -1835,7 +1835,15 @@ struct PrimaryNode::Impl {
 			}
 		}
 
+		// A persisted height-1 block with no batches is a genesis allocation block.
+		// It is not produced by consensus certificates and is verified by Execution.
 		std::size_t persisted_index = 0;
+		if (!stored_blocks.empty()
+			&& stored_blocks[0].height == 1
+			&& stored_blocks[0].batches.empty())
+		{
+			persisted_index = 1;
+		}
 		const auto commits = orderer_.advance(dag_);
 		for (const auto& commit : commits)
 		{

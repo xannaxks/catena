@@ -253,6 +253,7 @@ struct ExecutionNode::Impl {
 		pending_updates_.clear();
 		std::vector<OrderedBatchRef> refs;
 		refs.reserve(current_outputs_.size());
+		std::vector<TransactionOutcome> outcomes;
 		std::uint64_t applied = 0;
 		std::uint64_t rejected = 0;
 
@@ -286,10 +287,17 @@ struct ExecutionNode::Impl {
 				const std::span<const std::byte> tx_bytes(
 					batch.serialized_transactions.data() + offset,
 					kTransactionSerializedSize);
+				const auto tx_id = sha256(tx_bytes);
+				if (!tx_id)
+				{
+					failBlock(current_height_, tx_id.error().code());
+					return;
+				}
 				const auto transaction = deserializeTransaction(tx_bytes);
-				if (!transaction)
+				if (!transaction || !verifyTransactionSignature(*transaction).ok())
 				{
 					++rejected;
+					outcomes.push_back(TransactionOutcome{*tx_id, false});
 					continue;
 				}
 				const auto result = applyTransaction(*transaction);
@@ -298,6 +306,7 @@ struct ExecutionNode::Impl {
 					failBlock(current_height_, result.error().code());
 					return;
 				}
+				outcomes.push_back(TransactionOutcome{*tx_id, *result});
 				if (*result)
 				{
 					++applied;
@@ -340,7 +349,7 @@ struct ExecutionNode::Impl {
 		block.state_root = computeStateRoot(merged_state);
 		block.hash = computeBlockHash(block);
 
-		const Status committed = state_store_.commitBlock(block, updates);
+		const Status committed = state_store_.commitBlock(block, updates, outcomes);
 		if (!committed)
 		{
 			failBlock(current_height_, committed.code());

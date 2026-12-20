@@ -123,10 +123,16 @@ struct Transaction {
 	PublicKey recipient{};
 	std::uint64_t amount{};
 	std::uint64_t nonce{};
+	Signature signature{};
 };
 
-/// @brief Canonical serialized size of a Transaction in bytes.
-inline constexpr std::size_t kTransactionSerializedSize = kPublicKeySize + kPublicKeySize + 8 + 8;
+/// @brief Canonical serialized size of the unsigned transaction body in bytes.
+inline constexpr std::size_t kTransactionBodySize =
+	kPublicKeySize + kPublicKeySize + 8 + 8;
+
+/// @brief Canonical serialized size of a signed Transaction in bytes.
+inline constexpr std::size_t kTransactionSerializedSize =
+	kTransactionBodySize + kSignatureSize;
 
 /// @brief Non-owning reference to one framed transaction inside a receive buffer.
 ///

@@ -479,4 +479,9 @@ std::string certificateKey(const Hash& hash)
 	return makePrefixedKey("certificate:", std::as_bytes(std::span{hash.bytes}));
 }
 
+std::string transactionOutcomeKey(const Hash& hash)
+{
+	return makePrefixedKey("txoutcome:", std::as_bytes(std::span{hash.bytes}));
+}
+
 } // namespace catena::validator

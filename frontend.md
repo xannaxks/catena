@@ -537,7 +537,38 @@ Example endpoint selection policy:
 -   Never treat a randomly selected server as trusted merely because it
     appears in the environment list.
 
-### 6.2 Suggested API contract
+### 6.2 Implemented validator integration
+
+The validator and API layer implement the wallet protocol used by the
+browser application:
+
+-   The validator Worker client interface is a framed TCP listener on
+    `NetworkConfig.client_port`. Each request is a 4-byte big-endian
+    length followed by a canonical **144-byte signed transaction**:
+    `sender[32] || recipient[32] || amount[u64 BE] || nonce[u64 BE] ||
+    signature[64]`. The framed ingestion ACK remains an ingestion
+    response, not proof of consensus ordering or execution.
+-   The Ed25519 signature covers the ASCII domain separator
+    `catena.transaction.v1` followed by the 80-byte unsigned body.
+    Execution verifies the signature, nonce, and balance deterministically
+    for every validator before applying a transaction. Transaction IDs are
+    the SHA-256 digest of the signed transaction bytes, and execution
+    outcomes are persisted with the block commit.
+-   `src/api` implements the HTTP API contract below against a running
+    `ValidatorNode`: idempotent public-key registration, Ed25519
+    challenge-response login, 24-hour HttpOnly session cookies, account
+    balance/nonce queries, signed transaction submission and status, and a
+    development-only faucet. The browser never receives or sends mnemonic
+    or private-key material through the API.
+-   Browsers use the same-origin `/v1` proxy in development (Vite proxies
+    to `catena-validator-api`) and a same-origin reverse proxy in
+    production. CORS origins are restricted and state-changing requests
+    require the `X-Catena-Request: 1` header.
+-   Transaction status is distinct from ingestion: `pending` until
+    execution commits the transaction, then `confirmed` with a block
+    height, or `failed` with a reason.
+
+### 6.3 Suggested API contract
 
 The exact paths and response shapes must be agreed with the backend
 team. A possible contract is:
@@ -875,24 +906,39 @@ transaction serialization against the backend implementation.
 
 ------------------------------------------------------------------------
 
-## 13. Open protocol decisions
+## 13. Resolved protocol decisions
 
-These must be settled with the Catena backend/validator implementation
-before the frontend is considered complete:
+These decisions are implemented by the validator, API service, and
+browser wallet:
 
-1.  Exact Ed25519 mnemonic derivation standard and derivation path.
-2.  Public-key encoding (hex, Base58, Base64, or another format).
-3.  Transaction canonical serialization and signature domain separation.
-4.  Token decimal precision and maximum amount.
-5.  Nonce semantics and how pending transactions reserve/increment
-    nonces.
-6.  Timestamp unit, acceptable drift, and whether the timestamp is
-    required.
-7.  Registration behavior for an already-existing public key.
-8.  Session mechanism: cookie or access/refresh token.
-9.  Whether account data is read from a single API gateway or directly
-    from validator APIs.
-10. Transaction lifecycle statuses and what exactly counts as confirmed.
+1.  **Mnemonic derivation:** BIP-39 English 24 words; SLIP-0010 Ed25519
+    derivation at `m/44'/501'/0'/0'`.
+2.  **Public-key encoding:** lowercase 32-byte hex (64 characters).
+    Signatures are lowercase 64-byte hex (128 characters).
+3.  **Transaction serialization:** canonical 144-byte signed transaction;
+    signature covers `catena.transaction.v1` || 80-byte unsigned body.
+4.  **Token precision:** amounts are unsigned 64-bit integer base units.
+    The UI uses an 8-decimal display convention; the validator only sees
+    base units.
+5.  **Nonce semantics:** strict sequential per-account nonce starting at
+    zero; execution rejects any nonce mismatch. The frontend fetches the
+    authoritative nonce before each signing attempt and handles stale
+    nonces explicitly.
+6.  **Timestamp:** not part of the current validator transaction format.
+7.  **Registration:** `POST /v1/accounts` is idempotent and stores only a
+    non-secret registration marker; existing public keys return the
+    current account state.
+8.  **Session mechanism:** HttpOnly `SameSite=Strict` session cookie with
+    a 24-hour maximum lifetime; `Authorization: Bearer` is also accepted
+    for non-browser clients. State-changing requests require
+    `X-Catena-Request: 1` and allowed CORS origins.
+9.  **Account data source:** the API attached to a validator reads that
+    node's authoritative database; production deployments should expose
+    one stable same-origin API gateway/reverse proxy.
+10. **Transaction lifecycle:** `pending` after validated ingestion,
+    `confirmed` after execution commits the transaction in a block, or
+    `failed` with a reason when execution rejects it. Ingestion ACKs are
+    never reported as confirmation.
 
 **Final recommendation:** Build the UI around a non-custodial browser
 wallet. Generate and derive keys locally, authenticate with a signed

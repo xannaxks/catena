@@ -21,6 +21,7 @@
 #include <span>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "validator/core/config.hpp"
@@ -229,11 +230,24 @@ inline bool readExactWithTimeout(
 	return true;
 }
 
-inline PublicKey makeAccountKey(std::uint8_t seed)
+inline std::unordered_map<PublicKey, SigningKey, PublicKeyHash>& benchmarkKeyRegistry()
 {
-	PublicKey key{};
-	key.bytes.fill(seed);
-	return key;
+	static std::unordered_map<PublicKey, SigningKey, PublicKeyHash> registry;
+	return registry;
+}
+
+inline PublicKey makeAccountKey(std::uint8_t seed_byte)
+{
+	std::array<std::uint8_t, 32> seed{};
+	seed.fill(seed_byte);
+	auto key = SigningKey::fromSeed(seed);
+	if (!key)
+	{
+		return PublicKey{};
+	}
+	const PublicKey public_key = key->publicKey();
+	benchmarkKeyRegistry().emplace(public_key, std::move(*key));
+	return public_key;
 }
 
 inline Transaction makeSelfTransfer(
@@ -246,6 +260,11 @@ inline Transaction makeSelfTransfer(
 	transaction.recipient = key;
 	transaction.amount = amount;
 	transaction.nonce = nonce;
+	const auto signing_key = benchmarkKeyRegistry().find(key);
+	if (signing_key != benchmarkKeyRegistry().end())
+	{
+		(void)signTransaction(signing_key->second, transaction);
+	}
 	return transaction;
 }
 
@@ -256,6 +275,11 @@ inline std::vector<std::byte> makeSerializedTransaction(std::uint64_t nonce)
 	transaction.recipient = makeAccountKey(0x22);
 	transaction.amount = 100 + nonce;
 	transaction.nonce = nonce;
+	const auto signing_key = benchmarkKeyRegistry().find(transaction.sender);
+	if (signing_key != benchmarkKeyRegistry().end())
+	{
+		(void)signTransaction(signing_key->second, transaction);
+	}
 	auto serialized = serializeTransaction(transaction);
 	if (!serialized)
 	{

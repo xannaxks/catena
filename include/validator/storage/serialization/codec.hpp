@@ -99,4 +99,7 @@ void encodeBatchDescriptor(BinaryWriter& writer, const BatchDescriptor& descript
 /// @brief Encodes a certificate storage key as "certificate:" followed by the raw hash.
 [[nodiscard]] std::string certificateKey(const Hash& hash);
 
+/// @brief Encodes a transaction outcome key as "txoutcome:" followed by the raw transaction hash.
+[[nodiscard]] std::string transactionOutcomeKey(const Hash& hash);
+
 } // namespace catena::validator

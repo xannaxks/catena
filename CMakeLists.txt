@@ -25,6 +25,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(CATENA_BUILD_TESTS "Build unit and integration tests" OFF) # Tests
 option(CATENA_BUILD_BENCHMARKS "Build performance benchmarks" OFF) # Benchmarks
+option(CATENA_BUILD_API "Build validator HTTP API server" ON) # API server
 
 option(CATENA_ENABLE_WARNINGS "Enable compiler warnings" ON) # Compiler warnings
 option(CATENA_WARNINGS_AS_ERRORS "Treat warnings as errors" OFF) # Warnings as errors
@@ -54,6 +55,10 @@ include(cmake/Dependencies.cmake)
 # ==============================================================================
 
 add_subdirectory(src/validator)
+
+if(CATENA_BUILD_API)
+    add_subdirectory(src/api)
+endif()
 
 # ==============================================================================
 # Tests

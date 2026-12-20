@@ -72,7 +72,8 @@ Status StateStore::applyUpdates(std::span<const AccountUpdate> updates)
 
 Status StateStore::commitBlock(
 	const Block& block,
-	std::span<const AccountUpdate> updates)
+	std::span<const AccountUpdate> updates,
+	std::span<const TransactionOutcome> outcomes)
 {
 	BlockStore blocks(database_, false);
 	const auto continuity = blocks.validateContinuity(block);
@@ -126,7 +127,65 @@ Status StateStore::commitBlock(
 		std::string_view(
 			reinterpret_cast<const char*>(block.hash.bytes.data()),
 			block.hash.bytes.size()));
+	for (const auto& outcome : outcomes)
+	{
+		const auto key = transactionOutcomeKey(outcome.id);
+		const auto existing = database_.exists(
+			ColumnFamilyId::metadata,
+			asBytes(std::string_view{key}));
+		if (!existing)
+		{
+			return existing.error();
+		}
+		if (*existing)
+		{
+			continue;
+		}
+		BinaryWriter value_writer;
+		value_writer.writeU8(outcome.applied ? 1U : 0U);
+		value_writer.writeU64(block.height);
+		const auto value = value_writer.take();
+		database_.appendPut(
+			batch,
+			ColumnFamilyId::metadata,
+			std::string_view{key},
+			std::string_view(
+				reinterpret_cast<const char*>(value.data()),
+				value.size()));
+	}
 	return database_.write(batch, sync_writes_);
+}
+
+Result<StoredTransactionOutcome> StateStore::getTransactionOutcome(const Hash& id) const
+{
+	const auto key = transactionOutcomeKey(id);
+	const auto stored = database_.get(
+		ColumnFamilyId::metadata,
+		asBytes(std::string_view{key}));
+	if (!stored)
+	{
+		return std::unexpected(stored.error());
+	}
+	BinaryReader reader(*stored);
+	const auto applied = reader.readU8();
+	if (!applied)
+	{
+		return std::unexpected(applied.error());
+	}
+	if (*applied > 1U)
+	{
+		return makeError(ErrorCode::corruption, "invalid transaction outcome status");
+	}
+	const auto height = reader.readU64();
+	if (!height)
+	{
+		return std::unexpected(height.error());
+	}
+	if (!reader.atEnd())
+	{
+		return makeError(ErrorCode::corruption, "trailing bytes after transaction outcome");
+	}
+	return StoredTransactionOutcome{*applied == 1U, *height};
 }
 
 Result<std::vector<std::pair<PublicKey, AccountState>>> StateStore::loadAllAccounts() const

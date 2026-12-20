@@ -39,6 +39,7 @@ Performance priorities, in order:
   - Clang 17+
 - Internet access on first configure (GoogleTest / Google Benchmark are fetched
   with `FetchContent`)
+- Node.js 22+ and npm (optional, for the browser wallet in `src/client/web`)
 
 ## Build
 
@@ -66,12 +67,73 @@ ctest --preset debug
 
 Binaries and `compile_commands.json` are placed under `build/<preset-name>/`.
 
+## Validator API and browser wallet
+
+`catena-validator-api` runs a validator node and exposes the HTTP wallet/session API
+implemented in `src/api`. The React/TypeScript wallet lives in `src/client/web`.
+
+Run the API server (Linux/WSL; the validator uses io_uring):
+
+```bash
+./build/debug/src/api/catena-validator-api \
+  --db ./data/validator0 \
+  --port 8080 \
+  --network testnet
+```
+
+The server commits a deterministic genesis allocation block (height 1) for a
+development faucet account on first startup, then serves:
+
+- `POST /v1/accounts` — register an account public key (idempotent)
+- `POST /v1/auth/challenge`, `POST /v1/auth/verify` — Ed25519 challenge-response login
+- `GET /v1/auth/session`, `POST /v1/auth/logout` — 24-hour HttpOnly session cookie
+- `GET /v1/accounts/{publicKey}[/balance|/nonce]` — authoritative account state
+- `POST /v1/transactions`, `GET /v1/transactions/{id}` — signed transaction submission and status
+- `POST /v1/dev/faucet` — development faucet (disable with `--no-faucet`)
+- `GET /v1/network/status` — public network/block status
+
+Pass `--secure-cookies` when serving over HTTPS and restrict `--cors-origin` to the
+deployed frontend origin. The development faucet is not a production feature.
+
+Run the browser wallet:
+
+```bash
+cd src/client/web
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite proxies `/v1` to `http://127.0.0.1:8080` by default
+(override with `VITE_DEV_API_PROXY`). Run frontend tests and a production build with
+`npm test` and `npm run build`.
+
+Wallet derivation uses BIP-39 (24 words) and SLIP-0010 Ed25519 with the documented
+path `m/44'/501'/0'/0'`. Public keys and signatures are lowercase hex. The recovery
+phrase and private key are generated and kept in browser memory only; the API only
+receives public keys, signed challenges, and signed transactions.
+
+## Signed transactions
+
+A canonical signed transaction is 144 bytes:
+
+```text
+sender (32) || recipient (32) || amount (u64 BE) || nonce (u64 BE) || signature (64)
+```
+
+The Ed25519 signature covers the ASCII domain separator `catena.transaction.v1`
+followed by the 80-byte unsigned body. The transaction identifier is the SHA-256
+digest of the 144-byte signed transaction. Execution verifies the signature,
+nonce, and balance deterministically before applying a transaction and persists
+each transaction outcome with the block commit. The API layer verifies signatures
+before submission, but validators verify them independently during execution.
+
 ## Build Options
 
 | Option | Default | Description |
 | ------ | ------- | ----------- |
 | `CATENA_BUILD_TESTS` | `OFF` | Build unit and integration tests (`ON` in `debug` / `asan` presets) |
 | `CATENA_BUILD_BENCHMARKS` | `OFF` | Build performance benchmarks (`ON` in `release` preset) |
+| `CATENA_BUILD_API` | `ON` | Build the validator HTTP API library and `catena-validator-api` executable |
 | `CATENA_ENABLE_WARNINGS` | `ON` | Enable strict compiler warnings |
 | `CATENA_WARNINGS_AS_ERRORS` | `OFF` | Treat warnings as errors |
 | `CATENA_ENABLE_ASAN` | `OFF` | Enable AddressSanitizer |
@@ -89,23 +151,28 @@ instrumented and checked.
 ## Layout
 
 ```text
-cmake/           Shared CMake modules (warnings, sanitizers, LTO, dependencies)
-include/validator/...  Public headers (core, networking, concurrency, memory, logging, utils)
+cmake/                 Shared CMake modules (warnings, sanitizers, LTO, dependencies)
+include/validator/...  Validator public headers (core, networking, concurrency, memory, logging, utils)
+include/api/...        Validator HTTP API public headers
 src/validator/...      Validator implementation
-tests/             Unit, integration, and end-to-end tests
-benchmarks/        Networking, consensus, and end-to-end benchmarks
-docs/              Additional documentation
+src/api/...            Validator HTTP API, session auth, and dev faucet executable
+src/client/web/...     React/TypeScript browser wallet
+src/verifier/...       Verifier placeholder
+src/client/...         Native client placeholder
+tests/                 Unit, integration, and API tests
+benchmarks/            Networking, consensus, and end-to-end benchmarks
+docs/                  Additional documentation
 ```
 
 ## Cryptography
 
 | Algorithm / Standard | Purpose |
 |---|---|
-| OS CSPRNG | Generates cryptographically secure random entropy used to initialize wallet generation and private keys. |
-| BIP-39 | Converts random entropy into a human-readable mnemonic phrase (12–24 words) for wallet backup and recovery. |
-| PBKDF2-HMAC-SHA512 | Derives a deterministic 512-bit seed from the BIP-39 mnemonic and optional passphrase using 2048 iterations. |
-| BIP-32 | Derives a hierarchical tree of private and public keys from a master seed, allowing multiple accounts and addresses to share one backup. |
-| Ed25519 | Generates public keys from private keys and provides digital signature generation and verification for transaction authentication. |
+| OS CSPRNG | Generates cryptographically secure random entropy for keys, challenges, and session tokens. |
+| BIP-39 | Converts browser entropy into a 24-word recovery phrase for wallet backup and recovery. |
+| PBKDF2-HMAC-SHA512 | Derives the deterministic 512-bit BIP-39 seed from the recovery phrase (2048 iterations). |
+| SLIP-0010 (Ed25519) | Derives the wallet Ed25519 seed at `m/44'/501'/0'/0'` using the documented standard path. |
+| Ed25519 | Signs challenges and canonical transactions; validators verify signatures against the sender public key. |
 
 ## For agents
 
