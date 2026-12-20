@@ -1,5 +1,9 @@
 # Deploying Catena
 
+See [`docs/manual/remote-deployment.md`](../docs/manual/remote-deployment.md) for the
+recorded live 4-validator deployment across two servers, including the kernel
+io_uring buffer-ring fallback and consensus/quorum notes.
+
 Catena has two deployable pieces:
 
 - **Validators** — long-running Linux processes using `io_uring`, TCP peer networking, and RocksDB. Run them on VMs or bare metal, not on serverless/edge platforms.

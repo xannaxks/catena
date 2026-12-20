@@ -1295,3 +1295,57 @@ TEST(PropagateThread, ReconnectsPeerAfterDisconnectAndRejectsDuplicateHello)
 
 	propagate.stop();
 }
+
+TEST(WorkerNode, FallbackRecvPathIngestsTransactions)
+{
+	const auto ports = allocateDistinctFreePorts(3);
+	ASSERT_EQ(ports.size(), 3U);
+
+	ValidatorConfig config{};
+	config.primary.committee_size = 1;
+	config.primary.max_faults = 0;
+	config.worker.busy_polling = false;
+	config.worker.max_connections = 8;
+	config.worker.max_batch_transactions = 1;
+	config.worker.max_batch_delay_ms = 5;
+	config.worker.transaction_buffer_pool_capacity = 32;
+	config.worker.batch_buffer_pool_capacity = 8;
+	config.worker.io_uring_entries = 32;
+	config.worker.use_provided_buffer_ring = false;
+	config.worker.dissemination_ack_threshold = 0;
+	config.network.validator_id = 0;
+	config.network.listen_host = "127.0.0.1";
+	config.network.client_port = ports[0];
+	config.network.worker_peer_port = ports[1];
+	config.network.primary_port = ports[2];
+	ASSERT_TRUE(config.isValid());
+
+	TempDirectory dir;
+	auto node = WorkerNode::create(config, dir.path().string());
+	ASSERT_TRUE(node.has_value());
+	ASSERT_TRUE((*node)->start().ok());
+
+	const int client = connectToPort((*node)->clientPort());
+	ASSERT_GE(client, 0);
+	for (std::uint64_t nonce = 1; nonce <= 2; ++nonce)
+	{
+		const auto frame =
+			encodeClientTransactionFrame(makeSerializedTransaction(nonce));
+		ASSERT_TRUE(sendAll(client, frame));
+		std::array<std::byte, kClientAckFrameSize> ack{};
+		ASSERT_TRUE(readExactWithTimeout(client, ack, 2000));
+		const auto status = decodeClientAckFrame(ack);
+		ASSERT_TRUE(status.has_value());
+		EXPECT_EQ(*status, ClientAckStatus::accepted);
+	}
+	::close(client);
+
+	ASSERT_TRUE(waitFor(
+		[&]() {
+			return (*node)->stats().local_batches_persisted.load() >= 2U;
+		},
+		3000));
+	EXPECT_EQ((*node)->stats().accepted_transactions.load(), 2U);
+	EXPECT_EQ((*node)->stats().persistence_failures.load(), 0U);
+	(*node)->stop();
+}

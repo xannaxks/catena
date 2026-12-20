@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -79,6 +80,7 @@ private:
 
 	void run();
 	void cleanup();
+	void pollFallbackConnections(std::uint64_t now_ms);
 	[[nodiscard]] Status setupListener();
 	[[nodiscard]] Status setupBufferRing();
 	[[nodiscard]] Status armAccept();
@@ -128,6 +130,8 @@ private:
 
 	std::unique_ptr<IoRing> ring_;
 	io_uring_buf_ring* buffer_ring_{nullptr};
+	bool use_buffer_ring_{false};
+	std::array<std::byte, 512> fallback_recv_buffer_{};
 	std::vector<std::byte> recv_storage_;
 	std::size_t recv_capacity_{0};
 	std::size_t recv_slot_size_{0};

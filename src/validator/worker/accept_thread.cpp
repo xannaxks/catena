@@ -72,11 +72,21 @@ Status AcceptThread::start()
 		return ring.error();
 	}
 	ring_ = std::move(*ring);
-	setup = setupBufferRing();
-	if (!setup.ok())
+	use_buffer_ring_ = false;
+	if (worker_config_.use_provided_buffer_ring)
 	{
-		cleanup();
-		return setup;
+		setup = setupBufferRing();
+		if (setup.ok())
+		{
+			use_buffer_ring_ = true;
+		}
+		else
+		{
+			// Some kernels reject provided buffer ring registration. Fall back
+			// to non-blocking recv on the existing io_uring accept/send path.
+			buffer_ring_ = nullptr;
+			recv_storage_.clear();
+		}
 	}
 	setup = armAccept();
 	if (!setup.ok())
@@ -263,6 +273,12 @@ bool AcceptThread::armRecv(Connection& connection, std::size_t index)
 	{
 		return false;
 	}
+	if (!use_buffer_ring_)
+	{
+		connection.recv_armed = false;
+		connection.recv_needs_rearm = false;
+		return true;
+	}
 	auto* sqe = getSqe();
 	if (sqe == nullptr)
 	{
@@ -320,6 +336,11 @@ void AcceptThread::run()
 			did_work = true;
 			handleCompletion(cqe);
 			ring_->cqeSeen(cqe);
+		}
+
+		if (!use_buffer_ring_)
+		{
+			pollFallbackConnections(monotonicNowMs());
 		}
 
 		for (std::size_t i = 0; i < connections_.size(); ++i)
@@ -686,6 +707,56 @@ void AcceptThread::expireIdleConnections(std::uint64_t now_ms)
 	}
 }
 
+void AcceptThread::pollFallbackConnections(std::uint64_t now_ms)
+{
+	for (std::size_t i = 0; i < connections_.size(); ++i)
+	{
+		auto& connection = connections_[i];
+		if (!connection.active || connection.fd < 0)
+		{
+			continue;
+		}
+		for (int reads = 0; reads < 16 && connection.active; ++reads)
+		{
+			const ssize_t received = ::recv(
+				connection.fd,
+				fallback_recv_buffer_.data(),
+				fallback_recv_buffer_.size(),
+				MSG_DONTWAIT);
+			if (received > 0)
+			{
+				connection.last_activity_ms = now_ms;
+				const auto appended = connection.decoder.append(
+					std::span<const std::byte>(
+						fallback_recv_buffer_.data(),
+						static_cast<std::size_t>(received)));
+				if (!appended.ok())
+				{
+					closeConnection(connection);
+					break;
+				}
+				processConnectionData(connection, i);
+				continue;
+			}
+			if (received == 0)
+			{
+				closeConnection(connection);
+				break;
+			}
+			if (errno == EINTR)
+			{
+				continue;
+			}
+			if (errno == EAGAIN || errno == EWOULDBLOCK)
+			{
+				break;
+			}
+			closeConnection(connection);
+			break;
+		}
+	}
+}
+
 void AcceptThread::cleanup()
 {
 	for (auto& connection : connections_)
@@ -714,6 +785,7 @@ void AcceptThread::cleanup()
 			static_cast<int>(kRecvBufferGroup));
 		buffer_ring_ = nullptr;
 	}
+	use_buffer_ring_ = false;
 	ring_.reset();
 }
 

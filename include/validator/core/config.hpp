@@ -60,6 +60,7 @@ struct WorkerConfig {
 	std::size_t dissemination_ack_threshold{0};
 	bool busy_polling{true};
 	std::size_t io_uring_entries{256};
+	bool use_provided_buffer_ring{true};
 	PersistencePolicy persistence_policy{PersistencePolicy::durable_sync};
 	std::size_t propagation_retry_limit{3};
 	std::uint32_t propagation_retry_interval_ms{100};
