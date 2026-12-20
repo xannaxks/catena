@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/v1/:path*",
-      "destination": "https://api.example.com/v1/:path*"
+      "destination": "http://139.180.189.233:8080/v1/:path*"
     },
     {
       "source": "/(.*)",

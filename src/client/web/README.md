@@ -13,13 +13,14 @@ Non-custodial browser wallet for Catena, built with React, TypeScript, Vite, and
 
 ## Development
 
-Start the validator API first (from the repository root, Linux/WSL):
+The frontend is preconfigured to use the live 4-validator test network through
+validator 0's API on node 1 (faucet enabled):
 
-```bash
-./build/debug/src/api/catena-validator-api --db ./data/validator0 --port 8080
-```
+- Primary API (proxy target): `http://139.180.189.233:8080`
+- Other validator APIs: `http://139.180.189.233:8081`,
+  `http://45.77.47.101:8080`, `http://45.77.47.101:8081`
 
-Then run the frontend:
+Run the frontend:
 
 ```bash
 cd src/client/web
@@ -27,8 +28,15 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/v1` to `http://127.0.0.1:8080` by default;
-set `VITE_DEV_API_PROXY` to change the target.
+Open `http://localhost:5173`. Vite proxies `/v1` to `http://139.180.189.233:8080`
+by default (same for `npm run preview`), so browser session cookies stay
+same-origin. Override the target with `VITE_DEV_API_PROXY`, or point it at a local
+validator (`http://127.0.0.1:8080`) for local development.
+
+For a Vercel deployment, `vercel.json` currently rewrites `/v1/*` to validator 0
+on `http://139.180.189.233:8080`. Before production use, replace that target with
+an HTTPS reverse-proxy endpoint for validator 0 and allow the Vercel origin with
+`--cors-origin` on the API (the API currently serves plain HTTP).
 
 ## Deployment
 
@@ -40,12 +48,14 @@ The production build is a static SPA in `dist/`. On Vercel/Netlify/Cloudflare Pa
 - Output directory: `dist`
 - Node.js 22
 
-`vercel.json` includes a `/v1/*` rewrite to `https://api.example.com/v1/*` and an SPA
-fallback to `/index.html`. Replace the API domain with your validator API origin, or
-remove the `/v1` rewrite and set `VITE_API_BASE_URL` at build time. Prefer custom
-domains under the same parent domain (for example `app.example.com` and
-`api.example.com`) so `SameSite=Strict` session cookies work correctly. See
-`deploy/README.md` for full single- and multi-validator hosting instructions.
+`vercel.json` includes a `/v1/*` rewrite to the live validator 0 API
+(`http://139.180.189.233:8080/v1/*`) and an SPA fallback to `/index.html`. For a
+production deployment, replace that target with an HTTPS reverse-proxy endpoint,
+add the frontend origin with `--cors-origin` on the API, or remove the `/v1`
+rewrite and set `VITE_API_BASE_URL` at build time. Prefer custom domains under
+the same parent domain (for example `app.example.com` and `api.example.com`) so
+`SameSite=Strict` session cookies work correctly. See `deploy/README.md` and
+`docs/manual/remote-deployment.md` for full deployment instructions.
 
 ## Scripts
 

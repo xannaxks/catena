@@ -296,7 +296,40 @@ To reset the chain, stop all validator services, remove
 `/var/lib/catena/validator*`, and restart all services with the same genesis
 file.
 
-## 7. Security and production notes
+## 7. Frontend integration
+
+The web wallet in `src/client/web` is configured to use the live cluster through
+validator 0's API on node 1:
+
+- Vite dev/preview proxy target: `http://139.180.189.233:8080` (faucet enabled)
+- Network name baked into the frontend: `testnet`
+- `src/client/web/vercel.json` rewrites `/v1/*` to
+  `http://139.180.189.233:8080/v1/*` and serves the SPA fallback.
+
+Run locally:
+
+```bash
+cd src/client/web
+npm install
+npm run dev
+# open http://localhost:5173
+```
+
+The browser calls `/v1/*` on the frontend origin; Vite proxies to validator 0 so
+the HttpOnly `SameSite=Strict` session cookie remains same-origin.
+
+Other validator APIs available for direct checks:
+
+- `http://139.180.189.233:8081` (validator 1)
+- `http://45.77.47.101:8080` (validator 2)
+- `http://45.77.47.101:8081` (validator 3)
+
+For a Vercel deployment, the API must be reachable over HTTPS through a reverse
+proxy (Caddy/Nginx) and the Vercel origin must be added with `--cors-origin` on
+the API. Until then the API is plain HTTP and the Vercel rewrite target should
+be replaced with the HTTPS API domain.
+
+## 8. Security and production notes
 
 - The HTTP APIs currently listen on `0.0.0.0` over plain HTTP (ports `8080` and
   `8081`) because no domain/TLS certificate was configured yet.

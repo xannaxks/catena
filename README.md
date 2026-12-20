@@ -110,10 +110,12 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/v1` to `http://127.0.0.1:8080` by default
-(override with `VITE_DEV_API_PROXY`). Run frontend tests and a production build with
-`npm test` and `npm run build`. A `vercel.json` example with SPA fallback and
-`/v1` proxy rewrites is included in `src/client/web/vercel.json`.
+Open `http://localhost:5173`. Vite proxies `/v1` to the live test network validator 0
+API at `http://139.180.189.233:8080` by default (override with `VITE_DEV_API_PROXY`,
+for example `http://127.0.0.1:8080` for a local validator). Run frontend tests and a
+production build with `npm test` and `npm run build`. A `vercel.json` example with SPA
+fallback and `/v1` proxy rewrites is included in `src/client/web/vercel.json`; see
+`docs/manual/remote-deployment.md` for the live cluster and frontend setup details.
 
 Wallet derivation uses BIP-39 (24 words) and SLIP-0010 Ed25519 with the documented
 path `m/44'/501'/0'/0'`. Public keys and signatures are lowercase hex. The recovery
