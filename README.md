@@ -189,3 +189,13 @@ docs/                  Additional documentation
 
 See `AGENTS.md` for coding standards, architecture boundaries, and performance
 and concurrency guidelines.
+
+## Validator architecture
+
+<img src="docs/manual/architecture/catena_high_level_architecture.png" alt="Validator Architecture" width="600" />
+
+For detailed architecture and design notes, see [`docs/manual/architecture`](docs/manual/architecture/validator.md).
+
+## Frontend/client architecture
+
+For detailed frontend architecture and design notes, see [`docs/manual/architecture/frontend.md`](docs/manual/architecture/frontend.md).
