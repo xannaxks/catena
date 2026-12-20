@@ -1,0 +1,28 @@
+# Example Caddy configuration for a validator host.
+# Replace api.example.com and app.example.com with your domains.
+# Caddy obtains and renews TLS certificates automatically.
+
+api.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}
+
+# Optional: serve the built frontend and proxy /v1 on one origin.
+# app.example.com {
+# 	root * /var/www/catena
+# 	encode zstd gzip
+# 	handle /v1/* {
+# 		reverse_proxy 127.0.0.1:8080
+# 	}
+# 	handle {
+# 		try_files {path} /index.html
+# 		file_server
+# 	}
+# }

@@ -95,6 +95,13 @@ development faucet account on first startup, then serves:
 Pass `--secure-cookies` when serving over HTTPS and restrict `--cors-origin` to the
 deployed frontend origin. The development faucet is not a production feature.
 
+For multi-validator deployments the executable accepts `--validator-id`,
+`--committee-size`, `--max-faults`, `--peer id@host:worker_port:primary_port`,
+`--committee-key id:hex`, `--validator-host`, `--genesis-file`, and `--no-api`.
+All validators in a cluster must share the same network name, committee keys, and
+genesis allocation file. See `deploy/README.md` for single-host and 4-validator
+deployment instructions, systemd/Caddy examples, and Vercel hosting configuration.
+
 Run the browser wallet:
 
 ```bash
@@ -105,7 +112,8 @@ npm run dev
 
 Open `http://localhost:5173`. Vite proxies `/v1` to `http://127.0.0.1:8080` by default
 (override with `VITE_DEV_API_PROXY`). Run frontend tests and a production build with
-`npm test` and `npm run build`.
+`npm test` and `npm run build`. A `vercel.json` example with SPA fallback and
+`/v1` proxy rewrites is included in `src/client/web/vercel.json`.
 
 Wallet derivation uses BIP-39 (24 words) and SLIP-0010 Ed25519 with the documented
 path `m/44'/501'/0'/0'`. Public keys and signatures are lowercase hex. The recovery
@@ -152,10 +160,11 @@ instrumented and checked.
 
 ```text
 cmake/                 Shared CMake modules (warnings, sanitizers, LTO, dependencies)
+deploy/                Deployment examples (Caddy, systemd, genesis, hosting guide)
 include/validator/...  Validator public headers (core, networking, concurrency, memory, logging, utils)
 include/api/...        Validator HTTP API public headers
 src/validator/...      Validator implementation
-src/api/...            Validator HTTP API, session auth, and dev faucet executable
+src/api/...            Validator HTTP API, session auth, genesis helpers, and dev faucet executable
 src/client/web/...     React/TypeScript browser wallet
 src/verifier/...       Verifier placeholder
 src/client/...         Native client placeholder

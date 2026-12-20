@@ -30,6 +30,23 @@ npm run dev
 Open `http://localhost:5173`. Vite proxies `/v1` to `http://127.0.0.1:8080` by default;
 set `VITE_DEV_API_PROXY` to change the target.
 
+## Deployment
+
+The production build is a static SPA in `dist/`. On Vercel/Netlify/Cloudflare Pages use:
+
+- Root directory: `src/client/web`
+- Install command: `npm ci`
+- Build command: `npm run build`
+- Output directory: `dist`
+- Node.js 22
+
+`vercel.json` includes a `/v1/*` rewrite to `https://api.example.com/v1/*` and an SPA
+fallback to `/index.html`. Replace the API domain with your validator API origin, or
+remove the `/v1` rewrite and set `VITE_API_BASE_URL` at build time. Prefer custom
+domains under the same parent domain (for example `app.example.com` and
+`api.example.com`) so `SameSite=Strict` session cookies work correctly. See
+`deploy/README.md` for full single- and multi-validator hosting instructions.
+
 ## Scripts
 
 - `npm run dev` - start the Vite development server.

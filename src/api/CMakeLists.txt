@@ -1,4 +1,5 @@
 add_library(catena_api STATIC
+	deployment.cpp
 	json.cpp
 	http_server.cpp
 	validator_api.cpp

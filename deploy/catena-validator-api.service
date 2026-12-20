@@ -1,0 +1,37 @@
+# Example systemd unit for a single-validator API host.
+# Install under /etc/systemd/system/catena-validator-api.service.
+# Create the catena user and directories first:
+#   useradd --system --home /var/lib/catena --shell /usr/sbin/nologin catena
+#   install -d -o catena -g catena /var/lib/catena /etc/catena
+#   install -d -o catena -g catena /var/lib/catena/validator0
+
+[Unit]
+Description=Catena validator API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=catena
+Group=catena
+ExecStart=/opt/catena/bin/catena-validator-api \
+  --db /var/lib/catena/validator0 \
+  --key-file /etc/catena/validator.key \
+  --faucet-key-file /etc/catena/faucet.key \
+  --host 127.0.0.1 \
+  --port 8080 \
+  --network mainnet \
+  --secure-cookies \
+  --cors-origin https://app.example.com \
+  --no-faucet
+Restart=on-failure
+RestartSec=2
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/catena
+
+[Install]
+WantedBy=multi-user.target

@@ -6,7 +6,10 @@ set(CATENA_INTEGRATION_TEST_SOURCES
 )
 
 if(TARGET catena_api)
-	list(APPEND CATENA_INTEGRATION_TEST_SOURCES api/validator_api_test.cpp)
+	list(APPEND CATENA_INTEGRATION_TEST_SOURCES
+		api/deployment_test.cpp
+		api/validator_api_test.cpp
+	)
 endif()
 
 add_executable(catena_integration_tests
