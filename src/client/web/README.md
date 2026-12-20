@@ -33,10 +33,11 @@ by default (same for `npm run preview`), so browser session cookies stay
 same-origin. Override the target with `VITE_DEV_API_PROXY`, or point it at a local
 validator (`http://127.0.0.1:8080`) for local development.
 
-For a Vercel deployment, `vercel.json` currently rewrites `/v1/*` to validator 0
-on `http://139.180.189.233:8080`. Before production use, replace that target with
-an HTTPS reverse-proxy endpoint for validator 0 and allow the Vercel origin with
-`--cors-origin` on the API (the API currently serves plain HTTP).
+The live frontend origin `https://web-delta-ten-22.vercel.app` is allowed on all
+four validator APIs (`--cors-origin`). For a Vercel deployment, `vercel.json`
+currently rewrites `/v1/*` to validator 0 on `http://139.180.189.233:8080`.
+Before production use, replace that target with an HTTPS reverse-proxy endpoint
+for validator 0 and keep the Vercel origin in `--cors-origin`.
 
 ## Deployment
 

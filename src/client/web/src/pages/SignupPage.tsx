@@ -48,6 +48,7 @@ export function SignupPage() {
 	if (pending) {
 	  clearWalletSecrets(pending.wallet);
 	}
+	pendingRef.current = null;
 	setPending(null);
 	setStep('intro');
 	setError(null);
@@ -56,6 +57,7 @@ export function SignupPage() {
   const handleGenerate = () => {
 	setError(null);
 	const created = createWallet();
+	pendingRef.current = created;
 	setPending(created);
 	setStep('display');
   };
@@ -70,6 +72,9 @@ export function SignupPage() {
 	  await registerWallet(pending.wallet);
 	  const session = await authenticateWallet(pending.wallet);
 	  markAuthenticated(session);
+	  // Ownership of the wallet moves to WalletProvider; do not let the
+	  // SignupPage unmount cleanup zero the secret key now in active use.
+	  pendingRef.current = null;
 	  setWallet(pending.wallet);
 	  setPending(null);
 	  setStep('intro');

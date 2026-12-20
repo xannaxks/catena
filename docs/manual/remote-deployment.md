@@ -324,10 +324,15 @@ Other validator APIs available for direct checks:
 - `http://45.77.47.101:8080` (validator 2)
 - `http://45.77.47.101:8081` (validator 3)
 
-For a Vercel deployment, the API must be reachable over HTTPS through a reverse
-proxy (Caddy/Nginx) and the Vercel origin must be added with `--cors-origin` on
-the API. Until then the API is plain HTTP and the Vercel rewrite target should
-be replaced with the HTTPS API domain.
+The frontend deployment origin `https://web-delta-ten-22.vercel.app` is allowed
+on all four validator APIs with `--cors-origin` (alongside the localhost dev
+origins `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`,
+and `http://127.0.0.1:4173`). CORS preflight and credentialed responses were
+verified for all four APIs.
+
+For a production Vercel deployment, the API should be reachable over HTTPS
+through a reverse proxy (Caddy/Nginx); until then the API is plain HTTP and the
+Vercel rewrite target should be replaced with the HTTPS API domain.
 
 ## 8. Security and production notes
 
